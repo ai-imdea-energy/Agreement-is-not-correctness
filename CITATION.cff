@@ -11,8 +11,8 @@ authors:
   - family-names: "García"
     given-names: Beatriz
     affiliation: "IMDEA Energy Institute"
-repository-code: "https://github.com/AhmdHij/Agreement-is-not-correctness"
-url: "https://github.com/AhmdHij/Agreement-is-not-correctness"
+repository-code: "https://github.com/ai-imdea-energy/Agreement-is-not-correctness"
+url: "https://github.com/ai-imdea-energy/Agreement-is-not-correctness"
 date-released: 2026-12-10
 preferred-citation:
   type: conference-paper
