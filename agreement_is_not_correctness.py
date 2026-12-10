@@ -2507,7 +2507,10 @@ if len(BB):
 
 # %%
 # ---------------- C. Injected ground truth (real data + known effects) ----------------
-BENCH_CORR = {"TFT, SHAP": 0.80, "Transformer, SHAP": 0.74, "LSTM, SHAP": 0.73, "XGBoost, TreeSHAP": 0.45}
+# Benchmark correctness per explainer, read from the Part 1 results (Table 4), not typed in
+_B1 = Path("results/deep_pipeline") / GLOBAL_SETTINGS["plan"] / "tables" / "B1_correctness_bench_default.csv"
+BENCH_CORR = pd.read_csv(_B1, index_col=0)["magnitude_correctness_mean"].to_dict() if _B1.exists() else {}
+if not BENCH_CORR: print(f"C2 skipped: run Part 1 first ({_B1} not found)")
 rows = []
 for (d, k, s), R in RUNS.items():
     if d != "injected": continue
@@ -2528,7 +2531,7 @@ if len(INJ):
     add(tabC, "C1. Injected ground truth: recovery of a known event and a known nonlinear driver, and credit to a decoy",
         "C1_injected_truth.csv", "b = 1: the full injected effect is credited to its feature. decoy_credit_ratio: mean |attribution| of the decoy relative to the driver (0 is correct).")
     rk = INJ[INJ.explainer.isin(BENCH_CORR)].groupby("explainer")["magnitude_correctness"].mean()
-    cmp = pd.DataFrame({"injected_real_data": rk, "benchmark_chapter8": pd.Series(BENCH_CORR)}).dropna()
+    cmp = pd.DataFrame({"injected_real_data": rk, "benchmark": pd.Series(BENCH_CORR)}).dropna()
     if len(cmp) >= 3:
         rho = stats.spearmanr(cmp.iloc[:, 0], cmp.iloc[:, 1]).statistic
         cmp.loc["Spearman between rankings", :] = [rho, np.nan]
