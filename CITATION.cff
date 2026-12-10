@@ -1,11 +1,29 @@
 cff-version: 1.2.0
 message: "If you use this code, please cite the paper."
-title: "Agreement Is Not Correctness: Validating Intrinsic and Post-hoc Explanations of Electricity Demand Forecasts Against Ground Truth"
+title: "Agreement Is Not Correctness: Testing Explanations of Day-Ahead Electricity Demand Forecasts Against a Known Truth"
 authors:
   - family-names: Hijazi
-    given-names: Ahmad J. A.
-    affiliation: IMDEA Energy
-version: 1.0.0
-date-released: 2026-11-24
+    given-names: "Ahmad J. A."
+    affiliation: "IMDEA Energy Institute"
+  - family-names: "García-Cuesta"
+    given-names: Esteban
+    affiliation: "Universidad Politécnica de Madrid"
+  - family-names: "García"
+    given-names: Beatriz
+    affiliation: "IMDEA Energy Institute"
 repository-code: "https://github.com/AhmdHij/Agreement-is-not-correctness"
-license: MIT
+url: "https://github.com/AhmdHij/Agreement-is-not-correctness"
+date-released: 2026-12-10
+preferred-citation:
+  type: conference-paper
+  title: "Agreement Is Not Correctness: Testing Explanations of Day-Ahead Electricity Demand Forecasts Against a Known Truth"
+  authors:
+    - family-names: Hijazi
+      given-names: "Ahmad J. A."
+    - family-names: "García-Cuesta"
+      given-names: Esteban
+    - family-names: "García"
+      given-names: Beatriz
+  conference:
+    name: "International Conference on Future Energy Solutions (FES 2027)"
+  year: 2027
