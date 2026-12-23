@@ -8,22 +8,9 @@ authors:
   - family-names: "García-Cuesta"
     given-names: Esteban
     affiliation: "Universidad Politécnica de Madrid"
-  - family-names: "García"
+  - family-names: "García-Jiménez"
     given-names: Beatriz
     affiliation: "IMDEA Energy Institute"
 repository-code: "https://github.com/ai-imdea-energy/Agreement-is-not-correctness"
 url: "https://github.com/ai-imdea-energy/Agreement-is-not-correctness"
 date-released: 2026-12-10
-preferred-citation:
-  type: conference-paper
-  title: "Agreement Is Not Correctness: Testing Explanations of Day-Ahead Electricity Demand Forecasts Against a Known Truth"
-  authors:
-    - family-names: Hijazi
-      given-names: "Ahmad J. A."
-    - family-names: "García-Cuesta"
-      given-names: Esteban
-    - family-names: "García"
-      given-names: Beatriz
-  conference:
-    name: "International Conference on Future Energy Solutions (FES 2027)"
-  year: 2027

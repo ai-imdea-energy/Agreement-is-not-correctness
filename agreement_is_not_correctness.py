@@ -28,7 +28,7 @@ interfere and the memory of one part is released before the next starts. If a pa
 at the end says which ones failed. Every finished run is saved under results/, so starting the same command again continues
 where it stopped. A GPU is used automatically when PyTorch finds one. Figures are saved as files (nothing is shown on screen).
 
-Needs: requirements.txt installed, the Spanish data in data/ (see data/README.md), and the src/ folder next to this file.
+Needs: requirements.txt installed, the Spanish data downloaded into data/ (see "Data" in README.md), and the src/ folder next to this file.
 """
 import argparse, builtins, json, os, re, subprocess, sys, time
 from pathlib import Path
@@ -78,7 +78,8 @@ def _main():
     settings = _settings(a)
     if a.only:
         print(f"Part {a.only}: {PARTS[a.only]} | {settings}", flush=True); _run_part(a.only, settings); return 0
-    assert (root / "src").is_dir() and (root / "data").is_dir(), "keep this file next to the src/ and data/ folders"
+    assert (root / "src").is_dir(), "keep this file next to the src/ folder"
+    (root / "data").mkdir(exist_ok=True)
     import importlib.util
     need = {"numpy": "all", "pandas": "all", "scipy": "all", "sklearn": "all", "matplotlib": "all", "torch": "all but 7",
             "xgboost": "1-6", "shap": "1-6, 8", "holidays": "1-6", "tigramite": "7"}
@@ -90,6 +91,8 @@ def _main():
         return 1
     if importlib.util.find_spec("optuna") is None: print("optuna not installed: Part 1 uses a random search instead.")
     parts = [int(p) for p in a.parts.split(",") if p.strip()]; assert all(p in PARTS for p in parts), f"parts are {list(PARTS)}"
+    if any(p in (1, 2, 3, 7, 8) for p in parts) and not all((root / "data" / n).exists() for n in ("energy_dataset.csv", "weather_features.csv")):
+        print("Spanish data not found: download energy_dataset.csv and weather_features.csv from https://www.kaggle.com/datasets/nicholasjhana/energy-consumption-generation-prices-and-weather and place both files in data/"); return 1
     (root / "results" / "logs").mkdir(parents=True, exist_ok=True)
     (root / "results" / "settings.json").write_text(json.dumps(settings, indent=2))
     passthrough = [x for x in sys.argv[1:]]; status = {}; t_all = time.time()
@@ -1255,6 +1258,8 @@ def stage_stats(R):
 # To run a subset, change `models` (for example `"Ridge,XGBoost"`) or skip stage cells. Each stage skips the runs that are already finished.
 
 # %%
+if not all((Path("data") / n).exists() for n in ("energy_dataset.csv", "weather_features.csv")):
+    raise FileNotFoundError("Spanish data not found: download energy_dataset.csv and weather_features.csv from https://www.kaggle.com/datasets/nicholasjhana/energy-consumption-generation-prices-and-weather and place both files in data/")
 ARGS = SimpleNamespace(data="data", out="results/deep_pipeline", plan=GLOBAL_SETTINGS["plan"], models=GLOBAL_SETTINGS["models"], seeds=0)
 PLANS["deep"].update({k: GLOBAL_SETTINGS[k] for k in ("seeds", "max_epochs", "patience", "n_explain", "tune_trials", "tune_epochs")})
 R = Run(ARGS); R.say(f"plan {ARGS.plan} | models {R.models} | seeds {R.seeds} | output {R.dir}")
@@ -1426,6 +1431,8 @@ print(GLOBAL_SETTINGS)
 from pathlib import Path
 DATA_DIR = Path("data")
 ENERGY_CSV, WEATHER_CSV = DATA_DIR / "energy_dataset.csv", DATA_DIR / "weather_features.csv"
+if not (ENERGY_CSV.exists() and WEATHER_CSV.exists()):
+    raise FileNotFoundError("Spanish data not found: download energy_dataset.csv and weather_features.csv from https://www.kaggle.com/datasets/nicholasjhana/energy-consumption-generation-prices-and-weather and place both files in data/")
 OUT_DIR = Path("results/final_validation")
 TZ = "Europe/Madrid"
 ISSUE_HOUR, LAST_KNOWN_HOUR = 12, 11
@@ -2639,12 +2646,14 @@ for (d, k, s), R in RUNS.items():
 SH = pd.DataFrame(rows)
 if len(SH):
     add(SH.groupby("explainer")[gnames].mean().round(3), "E1. Share of absolute attribution by feature group (real data)", "E1_group_shares.csv")
-    BENCH = {"XGBoost, TreeSHAP": (0.50, 0.01), "LSTM, SHAP": (0.26, 0.12), "Transformer, SHAP": (0.24, 0.13), "TFT, SHAP": (0.19, 0.11),
-             "TFT, variable selection (unsigned)": (0.20, 0.05)}
+    # Benchmark shares per explainer, read from the Part 1 results (Table 4 run), not typed in
+    _B1s = pd.read_csv(_B1, index_col=0) if _B1.exists() else pd.DataFrame()
+    BENCH = {e: (_B1s.loc[e, "share_demand history_mean"], _B1s.loc[e, "share_consequence_mean"]) for e in _B1s.index} if len(_B1s) else {}
     sig = pd.DataFrame({e: dict(history_real=SH[SH.explainer == e]["Demand history"].mean(), history_benchmark=BENCH[e][0],
                                 gas_coal_real=SH[SH.explainer == e]["Gas and coal (consequences)"].mean(), gas_coal_benchmark=BENCH[e][1])
                         for e in BENCH if e in set(SH.explainer)}).T.round(3)
-    add(sig, "E2. Signature check: shares to demand history and to gas/coal, real data vs benchmark", "E2_signatures.csv")
+    if len(sig): add(sig, "E2. Signature check: shares to demand history and to gas/coal, real data vs benchmark", "E2_signatures.csv")
+    else: print(f"E2 skipped: run Part 1 first ({_B1} not found)")
     fig, ax = plt.subplots(figsize=(10, 4.4))
     SH.groupby("explainer")[gnames].mean().plot(kind="barh", stacked=True, ax=ax, colormap="tab20", width=0.7)
     ax.set_xlabel("share of absolute attribution"); ax.legend(fontsize=7, bbox_to_anchor=(1.01, 1), loc="upper left")
@@ -2671,21 +2680,22 @@ for k1, k2 in itertools.combinations(MODELS, 2):
             r_ = pair_agreement(gsum(R1["A"][e1], grp), gsum(R2["A"][e2], grp), k=3); rows.append(dict(comparison=f"{e1} vs {e2}", spearman=r_[0], wtau=r_[1], J3=r_[2], S3=r_[3]))
 if rows:
     add(pd.DataFrame(rows).groupby("comparison").mean().round(3), "E3. Agreement: SHAP vs Integrated Gradients, TFT selection weights vs SHAP, seeds and models (group level unless stated)",
-        "E3_agreement.csv", "Benchmark reference for TFT selection weights vs SHAP (feature level): Spearman 0.25.")
+        "E3_agreement.csv")
 
 # %%
 # ---------------- F. Benchmark sensitivity ----------------
 SL = LOGDF[LOGDF.stage == "sensitivity"] if "stage" in LOGDF else pd.DataFrame()
 if len(SL):
     tabF = SL.groupby(["condition", "model"])[["magnitude_correctness", "pattern_correctness", "MAE"]].agg(["mean", "std"]).round(3)
-    add(tabF, "F1. Benchmark sensitivity: magnitude correctness under alternative generator settings", "F1_sensitivity.csv",
-        "Chapter 8 default (SHAP / TreeSHAP): TFT 0.80, Transformer 0.74, LSTM 0.72, XGBoost 0.44.")
+    add(tabF, "F1. Benchmark sensitivity: magnitude correctness under alternative generator settings", "F1_sensitivity.csv")
     rk = SL.groupby(["condition", "model"])["magnitude_correctness"].mean().unstack()
-    base = pd.Series({"TFT": 0.80, "Transformer": 0.74, "LSTM": 0.72, "XGBoost": 0.44})
-    rows = [dict(condition=c, spearman_with_chapter8=stats.spearmanr(rk.loc[c, base.index.intersection(rk.columns)],
+    # default-benchmark values from the Part 1 results (Table 4 run), not typed in
+    _bc = {"TFT": "TFT, SHAP", "Transformer": "Transformer, SHAP", "LSTM": "LSTM, SHAP", "XGBoost": "XGBoost, TreeSHAP"}
+    base = pd.Series({m: BENCH_CORR[e] for m, e in _bc.items() if e in BENCH_CORR}, dtype=float)
+    rows = [dict(condition=c, spearman_with_benchmark=stats.spearmanr(rk.loc[c, base.index.intersection(rk.columns)],
                                                                       base[base.index.intersection(rk.columns)]).statistic)
-            for c in rk.index if rk.loc[c].notna().sum() >= 3]
-    if rows: add(pd.DataFrame(rows).set_index("condition").round(3), "F2. Ranking stability: Spearman with the Chapter 8 ranking", "F2_ranking_stability.csv")
+            for c in rk.index if len(base.index.intersection(rk.columns)) >= 3 and rk.loc[c].notna().sum() >= 3]
+    if rows: add(pd.DataFrame(rows).set_index("condition").round(3), "F2. Ranking stability: Spearman with the benchmark ranking", "F2_ranking_stability.csv")
 
 # %%
 json.dump(dict(run_plan=RUN_PLAN, models=MODELS, seeds=SEEDS, best_params=BEST, train=TRAIN, window=WINDOW, n_explain=N_EXPLAIN,
@@ -2752,7 +2762,7 @@ SEEDS = [0, 1, 2, 3, 4]
 # ## A. Leakage audit
 #
 # `audit_leakage` perturbs the target at a row and checks which features change too early.
-# It must return `[]` for every horizon. It is the automatic leakage audit of Appendix A of the paper.
+# It must return `[]` for every horizon. It is the automatic leakage audit of Section 3.1 of the paper.
 
 # %%
 raw = load_raw("data", TARGET)
@@ -2806,6 +2816,8 @@ from sklearn.metrics import mean_absolute_error as mae_fn
 
 # ---------------- settings ----------------
 DATA_DIR = "data"
+if not all(os.path.exists(os.path.join(DATA_DIR, n)) for n in ("energy_dataset.csv", "weather_features.csv")):
+    raise FileNotFoundError("Spanish data not found: download energy_dataset.csv and weather_features.csv from https://www.kaggle.com/datasets/nicholasjhana/energy-consumption-generation-prices-and-weather and place both files in data/")
 TARGET = "total load actual"
 HORIZON = "da_strict"
 SEQ_LEN = 24
@@ -4818,8 +4830,7 @@ if len(SY):
         "b = 1: the full true effect is credited. r: pattern correlation with the true effect. Same scoring as Table 5 of the paper.")
     shc = ["share_direct cause", "share_demand history", "share_consequence", "share_irrelevant"]
     tabS2 = SY[SY.condition == "default"].groupby("explainer")[shc + [c for c in ["agree_spearman", "agree_wtau"] if c in SY]].mean().round(3)
-    add(tabS2, "S2. Where the credit goes (synthetic, default) and agreement of TFT selection weights with SHAP", "S2_synthetic_shares.csv",
-        "Spain: SHAP on the TFT 0.60 to true causes, XGBoost 0.50 to demand history, TFT selection weights 0.32 to irrelevant inputs and Spearman 0.25 with SHAP.")
+    add(tabS2, "S2. Where the credit goes (synthetic, default) and agreement of TFT selection weights with SHAP", "S2_synthetic_shares.csv")
     if S_sig.condition.nunique() > 1:
         tabS3 = S_sig.pivot_table(index="latent_MW", columns="explainer", values="magnitude_correctness", aggfunc="mean").round(3)
         add(tabS3, "S3. Hidden-driver sweep: magnitude correctness by size of the hidden driver (MW per unit, Portugal)", "S3_hidden_driver.csv",
@@ -5045,13 +5056,17 @@ for (d, k, s), R in RUNS.items():
 SH = pd.DataFrame(rows)
 if len(SH):
     add(SH.groupby("explainer")[gnames].mean().round(3), "E1. Share of absolute attribution by feature group (real Portuguese data)", "E1_group_shares.csv")
-    ES_HIST = {"XGBoost, TreeSHAP": (0.44, 0.50), "TFT, SHAP": (np.nan, 0.19), "LSTM, SHAP": (np.nan, 0.26), "Transformer, SHAP": (np.nan, 0.24)}
+    # Spanish shares to demand history: real data from Part 2 (E1), benchmark from Part 1 (B1); not typed in
+    _p2 = Path("results/final_validation") / f"final_results_pack_{RUN_PLAN}" / "E1_group_shares.csv"
+    _p1 = Path("results/deep_pipeline") / GLOBAL_SETTINGS["plan"] / "tables" / "B1_correctness_bench_default.csv"
+    _es_real = pd.read_csv(_p2, index_col=0)["Demand history"] if _p2.exists() else pd.Series(dtype=float)
+    _es_syn = pd.read_csv(_p1, index_col=0)["share_demand history_mean"] if _p1.exists() else pd.Series(dtype=float)
+    ES_HIST = {e: (_es_real.get(e, np.nan), _es_syn.get(e, np.nan)) for e in set(_es_real.index) | set(_es_syn.index)}
     syn_h = SY[SY.condition == "default"].groupby("explainer")["share_demand history"].mean() if len(SY) else pd.Series(dtype=float)
     sig = pd.DataFrame({e: {"Portugal, real": SH[SH.explainer == e]["Demand history"].mean(), "Portugal, synthetic": syn_h.get(e, np.nan),
                             "Spain, real": ES_HIST.get(e, (np.nan, np.nan))[0], "Spain, synthetic": ES_HIST.get(e, (np.nan, np.nan))[1]}
                         for e in SH.explainer.unique() if "unsigned" not in e}).T.round(3)
-    add(sig, "E2. Signature check: share of credit to demand history", "E2_signatures.csv",
-        "Spain, real data: 0.44 for XGBoost and 0.18 to 0.23 for the neural models.")
+    add(sig, "E2. Signature check: share of credit to demand history", "E2_signatures.csv")
     fig, ax = plt.subplots(figsize=(10, 3.4))
     SH.groupby("explainer")[gnames].mean().plot(kind="barh", stacked=True, ax=ax, colormap="tab20", width=0.7)
     ax.set_xlabel("share of absolute attribution"); ax.legend(fontsize=7, bbox_to_anchor=(1.01, 1), loc="upper left")
@@ -5077,7 +5092,7 @@ for k1, k2 in itertools.combinations(MODELS, 2):
 AGR = pd.DataFrame(rows).groupby("comparison").mean().round(3) if rows else pd.DataFrame()
 if len(AGR):
     add(AGR, "E3. Agreement: TFT selection weights vs SHAP, between seeds and between models (group level unless stated)",
-        "E3_agreement.csv", "Spain: TFT selection weights vs SHAP, Spearman 0.24 on real data and 0.25 on the benchmark.")
+        "E3_agreement.csv")
 
 # %%
 # ---------------- X. Spain vs Portugal, and conclusions ----------------
@@ -8162,7 +8177,7 @@ if "injected" in TWO["DATASETS"]:
     e, w = _find(ARGS.energy), _find(ARGS.weather)
     if not (e and w):
         raise FileNotFoundError("Kaggle files not found: put energy_dataset.csv and weather_features.csv in data/ "
-                                "(see data/README.md), or set ARGS.synthetic_only = True.")
+                                "(see Data in README.md), or set ARGS.synthetic_only = True.")
     REAL = load_kaggle(e, w)
 RUNS = [run_pair(ds, s, REAL) for ds in TWO["DATASETS"] for s in TWO["SEEDS"]]
 

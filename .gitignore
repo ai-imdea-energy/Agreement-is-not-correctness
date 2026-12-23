@@ -12,3 +12,4 @@ demo_data/
 *.pkl
 *.npz
 *.zip
+data/
